@@ -17,7 +17,7 @@ Neither is the whole answer alone. IAM only binds the principals it is attached 
 | `DenyRunInstancesWithEmptyCostCenter` | Denies the same when the tag is present but empty |
 | `DenyRemovingCostCenterTag` | Denies `ec2:DeleteTags` when the tag keys include `CostCenter` |
 
-The policy is attached only to **`aws_iam_role.launcher`**, a role this project owns (`launcher_role_arn` output). Assume it to launch lab instances: an untagged launch is denied, a tagged one succeeds. The role can run instances, tag them at launch only, describe, and terminate instances tagged with this project's `Project` value. Its trust policy names this account's root, so only principals in the account that are themselves allowed `sts:AssumeRole` on it can use it.
+The policy is attached only to **`aws_iam_role.launcher`**, a role this project owns (`launcher_role_arn` output). Assume it to launch lab instances: an untagged launch is denied, a tagged one succeeds. The role can run instances, tag them at launch only, describe, and terminate instances tagged with this project's `Project` value. Its trust policy names only the principals in `launcher_trusted_principal_arns` (required, no default, account root rejected), so other teams' roles cannot assume it. `ec2:RunInstances` on the instance is limited to `launcher_allowed_instance_types` (default `t3.micro`, `t3.small`, `t3.medium`, `m5.large`).
 
 The policy is **not attached to any shared principal**: the account is shared, and attaching it to someone else's role would block their launches. Its ARN is also exposed (`require_costcenter_policy_arn`) if you choose to attach it elsewhere.
 
@@ -44,6 +44,8 @@ The brief allows Config rules or SCPs. An SCP would be the stronger form of prev
 |---|---|---|
 | `name_prefix` | Prefix for rule, recorder, role, policy and bucket names | `cost-detective` |
 | `manage_config_recorder` | Create the recorder, delivery channel, bucket and role. No default: choose deliberately | required |
+| `launcher_trusted_principal_arns` | IAM role or user ARNs allowed to assume the launcher role | required |
+| `launcher_allowed_instance_types` | Instance types the launcher may start | `t3.micro`, `t3.small`, `t3.medium`, `m5.large` |
 
 ## Outputs
 

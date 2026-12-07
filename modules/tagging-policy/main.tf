@@ -200,8 +200,8 @@ resource "aws_config_configuration_recorder_status" "this" {
 
 # ---------------------------------------------------------------------------
 # Prevention. An IAM policy to attach to the roles/users that launch EC2.
-# It is created here but attached nowhere: attach it deliberately, because in a
-# shared account attaching it to the wrong principal blocks someone else's work.
+# It is attached below to the project-owned launcher role only. Do not attach it
+# to shared principals: in a shared account that blocks someone else's work.
 # ---------------------------------------------------------------------------
 data "aws_iam_policy_document" "require_costcenter" {
   statement {
@@ -295,20 +295,43 @@ data "aws_iam_policy_document" "launcher_assume" {
   statement {
     actions = ["sts:AssumeRole"]
 
-    # Principals in this account that are themselves allowed to call
-    # sts:AssumeRole on this role.
+    # Only the named principals. Trusting the account root would let any
+    # principal in the shared account with sts:AssumeRole assume this role.
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+      identifiers = var.launcher_trusted_principal_arns
     }
   }
 }
 
 data "aws_iam_policy_document" "launcher" {
+  # The instance itself: restricted to the allowed types. ec2:InstanceType is
+  # only present for the instance resource, so it must not be applied to the
+  # supporting resources below.
   statement {
-    sid       = "LaunchInstances"
+    sid       = "LaunchAllowedInstanceTypes"
     actions   = ["ec2:RunInstances"]
-    resources = ["*"] # RunInstances touches AMIs, subnets, SGs and volumes; the deny policy guards the instance
+    resources = ["arn:aws:ec2:*:*:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:InstanceType"
+      values   = var.launcher_allowed_instance_types
+    }
+  }
+
+  # Supporting resources RunInstances touches (AMI, network, volumes, keys).
+  statement {
+    sid     = "LaunchSupportingResources"
+    actions = ["ec2:RunInstances"]
+    resources = [
+      "arn:aws:ec2:*::image/*",
+      "arn:aws:ec2:*:*:subnet/*",
+      "arn:aws:ec2:*:*:security-group/*",
+      "arn:aws:ec2:*:*:network-interface/*",
+      "arn:aws:ec2:*:*:volume/*",
+      "arn:aws:ec2:*:*:key-pair/*",
+    ]
   }
 
   statement {

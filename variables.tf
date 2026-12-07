@@ -29,3 +29,14 @@ variable "manage_config_recorder" {
   description = "Create the AWS Config recorder the tagging rule needs. Must be set deliberately: false if the account already has a recorder in this region (AWS allows only one), true to create one (this project then owns the region's only recorder)."
   type        = bool
 }
+
+variable "launcher_trusted_principal_arns" {
+  description = "ARNs of the IAM roles or users allowed to assume the EC2 launcher role (the principal used for the walkthrough)."
+  type        = list(string)
+}
+
+variable "launcher_allowed_instance_types" {
+  description = "EC2 instance types the launcher role may start."
+  type        = list(string)
+  default     = ["t3.micro", "t3.small", "t3.medium", "m5.large"]
+}

@@ -20,7 +20,8 @@ Brief: <https://github.com/AmaliTech-Training-Academy/DevOps-Labs/blob/main/Cost
   binds principals it is attached to. Config + IAM were chosen over SCPs because SCPs need
   Organizations management-account access (see its README).
 - Root `main.tf` wires both modules; root `outputs.tf` passes their outputs through.
-  `manage_config_recorder` has no default: the operator must choose.
+  `manage_config_recorder` and `launcher_trusted_principal_arns` have no default: the operator
+  must choose. The launcher role is limited to `launcher_allowed_instance_types`.
 
 **Not built yet — what the brief still asks for:**
 
