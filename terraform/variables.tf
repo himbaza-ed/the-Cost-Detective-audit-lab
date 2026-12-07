@@ -40,3 +40,15 @@ variable "launcher_allowed_instance_types" {
   type        = list(string)
   default     = ["t3.micro", "t3.small", "t3.medium", "m5.large"]
 }
+
+variable "budget_filter_by_project" {
+  description = "Restrict the budget to spend tagged Project = project_name instead of the whole account. Requires the Project tag to be activated as a cost allocation tag first (up to 24 hours)."
+  type        = bool
+  default     = false
+}
+
+variable "deploy_zombie_assets" {
+  description = "Create the deliberately wasteful resources (unattached volumes, unassociated Elastic IPs, an idle large instance) for the audit. They cost real money while they exist."
+  type        = bool
+  default     = false
+}

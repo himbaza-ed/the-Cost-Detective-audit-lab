@@ -29,3 +29,11 @@ launcher_trusted_principal_arns = ["arn:aws:iam::123456789012:user/CHANGE-ME"]
 
 # Instance types the launcher role may start (this is the default).
 launcher_allowed_instance_types = ["t3.micro", "t3.small", "t3.medium", "m5.large"]
+
+# Count only spend tagged Project = project_name in the budget (default false = account-wide).
+# Activate the Project tag as a cost allocation tag in the Billing console first (up to 24 hours).
+budget_filter_by_project = false
+
+# Create the deliberately wasteful resources for the audit (default false). They cost real money
+# while they exist: turn on for the walkthrough, then destroy.
+deploy_zombie_assets = false

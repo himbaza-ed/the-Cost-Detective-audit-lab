@@ -25,6 +25,7 @@ AWS needs some usage history to forecast, so the forecast alert may not fire on 
 | `budget_name` | Budget name; the SNS topic is `<name>-alerts` | `cost-detective-monthly` |
 | `limit_amount` | Monthly limit in USD | `50` |
 | `alert_email` | Email to subscribe | required |
+| `project_tag_filter` | Count only spend with this `Project` tag value (null = account-wide) | `null` |
 
 ## Outputs
 
@@ -40,4 +41,4 @@ The email subscription stays `PendingConfirmation` until the recipient clicks th
 ## Notes
 
 - The SNS topic is not KMS-encrypted: the AWS-managed `alias/aws/sns` key blocks the Budgets service from publishing, and the topic carries no sensitive data.
-- The budget covers the whole account's spend, not only this project's resources, because the account is shared. Add a cost-filter on the `Project` tag if a project-only budget is wanted (the tag must be activated as a cost allocation tag first).
+- By default the budget covers the whole account's spend, because the account is shared. Set `project_tag_filter` to count only spend tagged `Project = <value>`. The `Project` tag must first be activated as a cost allocation tag in the Billing console, and can take up to 24 hours to take effect; until then a filtered budget sees no spend.

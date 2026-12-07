@@ -24,3 +24,9 @@ variable "alert_email" {
     error_message = "alert_email must be a valid email address."
   }
 }
+
+variable "project_tag_filter" {
+  description = "When set, the budget only counts spend on resources whose Project tag equals this value, instead of the whole account. The Project tag must first be activated as a cost allocation tag in the Billing console (it can take up to 24 hours to take effect). Null means account-wide."
+  type        = string
+  default     = null
+}

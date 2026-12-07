@@ -52,6 +52,17 @@ resource "aws_budgets_budget" "monthly" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
+  # Optional: restrict the budget to this project's tagged spend. Without it the
+  # budget is account-wide, and in a shared account other teams' spend counts.
+  dynamic "cost_filter" {
+    for_each = var.project_tag_filter == null ? [] : [var.project_tag_filter]
+
+    content {
+      name   = "TagKeyValue"
+      values = [format("user:Project$%s", cost_filter.value)]
+    }
+  }
+
   # Forecast: warns before the money is spent. Needs enough usage history for
   # AWS to produce a forecast, so it may stay quiet on a brand-new account.
   notification {
