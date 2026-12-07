@@ -15,10 +15,12 @@ Brief: <https://github.com/AmaliTech-Training-Academy/DevOps-Labs/blob/main/Cost
 - `modules/tagging-policy/` — Config detects, IAM prevents. An AWS Config `REQUIRED_TAGS` rule
   flags EC2 instances without `CostCenter` (plus an optional recorder/bucket/role,
   `manage_config_recorder`); an `aws_iam_policy` denies `ec2:RunInstances` without the tag and
-  `ec2:DeleteTags` for it (output `require_costcenter_policy_arn`). **The policy is not attached
-  to anything**; it only binds principals it is attached to. Config + IAM were chosen over SCPs
-  because SCPs need Organizations management-account access (see its README).
-- Root `main.tf` wires both modules.
+  `ec2:DeleteTags` for it (output `require_costcenter_policy_arn`). The policy is attached only
+  to a project-owned launcher role (`launcher_role_arn`) and never to shared principals; it only
+  binds principals it is attached to. Config + IAM were chosen over SCPs because SCPs need
+  Organizations management-account access (see its README).
+- Root `main.tf` wires both modules; root `outputs.tf` passes their outputs through.
+  `manage_config_recorder` has no default: the operator must choose.
 
 **Not built yet — what the brief still asks for:**
 
@@ -78,7 +80,7 @@ description instead of the brief, and missed requirements the brief states expli
   `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, `README.md`.
 - The `terraform {}` block goes in `versions.tf`, never in `main.tf`.
 - `required_version >= 1.5`, AWS provider `~> 5.0`.
-- The repo root holds only `providers.tf`, `variables.tf`, `versions.tf` and module calls.
+- The repo root holds only `providers.tf`, `variables.tf`, `versions.tf`, `outputs.tf` and module calls.
 - `*.tfvars` is gitignored; `terraform.tfvars.example` is committed and documents the inputs.
 - Prefer hardcoding a security-critical setting over exposing it as a variable someone can
   set wrong (for example `storage_encrypted`, `publicly_accessible`, ECR tag immutability).

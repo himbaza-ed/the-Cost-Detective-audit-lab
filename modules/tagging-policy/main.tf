@@ -218,6 +218,19 @@ data "aws_iam_policy_document" "require_costcenter" {
   }
 
   statement {
+    sid       = "DenyRunInstancesWithEmptyCostCenter"
+    effect    = "Deny"
+    actions   = ["ec2:RunInstances"]
+    resources = ["arn:aws:ec2:*:*:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/${local.required_tag_key}"
+      values   = [""]
+    }
+  }
+
+  statement {
     sid       = "DenyRemovingCostCenterTag"
     effect    = "Deny"
     actions   = ["ec2:DeleteTags"]
@@ -235,4 +248,113 @@ resource "aws_iam_policy" "require_costcenter" {
   name        = "${var.name_prefix}-require-costcenter-tag"
   description = "Denies ec2:RunInstances without a CostCenter request tag and denies ec2:DeleteTags for the CostCenter key."
   policy      = data.aws_iam_policy_document.require_costcenter.json
+}
+
+# ---------------------------------------------------------------------------
+# Config role delivery permissions. Config delivers as the recorder's own role,
+# so the bucket policy for the service principal does not cover it.
+# ---------------------------------------------------------------------------
+data "aws_iam_policy_document" "config_delivery" {
+  count = var.manage_config_recorder ? 1 : 0
+
+  statement {
+    sid       = "ConfigBucketAcl"
+    actions   = ["s3:GetBucketAcl", "s3:ListBucket"]
+    resources = [aws_s3_bucket.config[0].arn]
+  }
+
+  statement {
+    sid       = "ConfigBucketWrite"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.config[0].arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/Config/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:x-amz-acl"
+      values   = ["bucket-owner-full-control"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "config_delivery" {
+  count = var.manage_config_recorder ? 1 : 0
+
+  name   = "${var.name_prefix}-config-delivery"
+  role   = aws_iam_role.config[0].id
+  policy = data.aws_iam_policy_document.config_delivery[0].json
+}
+
+# ---------------------------------------------------------------------------
+# A launcher role owned by this project, with the deny policy attached. Use it
+# to launch lab instances so prevention can be demonstrated without touching
+# anyone else's principals.
+# ---------------------------------------------------------------------------
+data "aws_default_tags" "current" {}
+
+data "aws_iam_policy_document" "launcher_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    # Principals in this account that are themselves allowed to call
+    # sts:AssumeRole on this role.
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "launcher" {
+  statement {
+    sid       = "LaunchInstances"
+    actions   = ["ec2:RunInstances"]
+    resources = ["*"] # RunInstances touches AMIs, subnets, SGs and volumes; the deny policy guards the instance
+  }
+
+  statement {
+    sid       = "TagOnLaunchOnly"
+    actions   = ["ec2:CreateTags"]
+    resources = ["arn:aws:ec2:*:*:*/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["RunInstances"]
+    }
+  }
+
+  statement {
+    sid       = "TerminateOwnInstances"
+    actions   = ["ec2:TerminateInstances"]
+    resources = ["arn:aws:ec2:*:*:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = [data.aws_default_tags.current.tags["Project"]]
+    }
+  }
+
+  statement {
+    sid       = "ReadOnlyDescribe"
+    actions   = ["ec2:Describe*"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role" "launcher" {
+  name               = "${var.name_prefix}-ec2-launcher"
+  description        = "Project-owned role for launching lab EC2 instances. Has the CostCenter deny policy attached."
+  assume_role_policy = data.aws_iam_policy_document.launcher_assume.json
+}
+
+resource "aws_iam_role_policy" "launcher" {
+  name   = "${var.name_prefix}-ec2-launcher"
+  role   = aws_iam_role.launcher.id
+  policy = data.aws_iam_policy_document.launcher.json
+}
+
+resource "aws_iam_role_policy_attachment" "launcher_require_costcenter" {
+  role       = aws_iam_role.launcher.name
+  policy_arn = aws_iam_policy.require_costcenter.arn
 }

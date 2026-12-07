@@ -19,11 +19,17 @@ data "aws_iam_policy_document" "budget_alerts" {
       identifiers = ["budgets.amazonaws.com"]
     }
 
-    # Confused-deputy protection: only this account's budgets may publish.
+    # Confused-deputy protection: only this account's budget may publish.
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.current.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:budgets::${data.aws_caller_identity.current.account_id}:budget/${var.budget_name}"]
     }
   }
 }

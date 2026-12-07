@@ -26,7 +26,6 @@ variable "budget_limit_usd" {
 }
 
 variable "manage_config_recorder" {
-  description = "Create the AWS Config recorder the tagging rule needs. Set to false if the account already has a recorder in this region (AWS allows only one)."
+  description = "Create the AWS Config recorder the tagging rule needs. Must be set deliberately: false if the account already has a recorder in this region (AWS allows only one), true to create one (this project then owns the region's only recorder)."
   type        = bool
-  default     = true
 }

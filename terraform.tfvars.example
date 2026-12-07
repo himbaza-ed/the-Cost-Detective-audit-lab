@@ -18,6 +18,6 @@ budget_alert_email = "CHANGE-ME@example.com"
 # Monthly budget limit in USD (the brief uses 50).
 budget_limit_usd = 50
 
-# Create the AWS Config recorder that the CostCenter tagging rule needs.
+# Required, no default. Create the AWS Config recorder that the CostCenter tagging rule needs.
 # AWS allows one recorder per region: set to false if the account already has one.
 manage_config_recorder = true

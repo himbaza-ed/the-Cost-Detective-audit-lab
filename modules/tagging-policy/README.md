@@ -9,26 +9,28 @@ Neither is the whole answer alone. IAM only binds the principals it is attached 
 
 ## What it creates
 
-### Prevention: `aws_iam_policy.require_costcenter`
+### Prevention: `aws_iam_policy.require_costcenter` and the launcher role
 
 | Statement | Effect |
 |---|---|
 | `DenyRunInstancesWithoutCostCenter` | Denies `ec2:RunInstances` on `instance/*` when `aws:RequestTag/CostCenter` is absent (`Null` condition) |
+| `DenyRunInstancesWithEmptyCostCenter` | Denies the same when the tag is present but empty |
 | `DenyRemovingCostCenterTag` | Denies `ec2:DeleteTags` when the tag keys include `CostCenter` |
 
-The policy is **created but not attached to anything**. Attach it deliberately using the `require_costcenter_policy_arn` output, for example with `aws_iam_role_policy_attachment` or `aws_iam_user_policy_attachment`. The account is shared, so attaching it to someone else's role would block their launches.
+The policy is attached only to **`aws_iam_role.launcher`**, a role this project owns (`launcher_role_arn` output). Assume it to launch lab instances: an untagged launch is denied, a tagged one succeeds. The role can run instances, tag them at launch only, describe, and terminate instances tagged with this project's `Project` value. Its trust policy names this account's root, so only principals in the account that are themselves allowed `sts:AssumeRole` on it can use it.
+
+The policy is **not attached to any shared principal**: the account is shared, and attaching it to someone else's role would block their launches. Its ARN is also exposed (`require_costcenter_policy_arn`) if you choose to attach it elsewhere.
 
 Limits to know about:
-- A `Null` check only tests that the tag key is present, not that its value is non-empty.
-- An explicit deny only affects principals the policy is attached to; admins who don't have it attached can still launch untagged.
-- `ec2:CreateTags` can still overwrite the value of an existing `CostCenter` tag.
-- The deny applies to the instance resource; launches via other APIs (Auto Scaling, Spot Fleet) are evaluated against the launching role, so the role that Auto Scaling uses needs the policy too.
+- An explicit deny only affects principals the policy is attached to; admins and other teams' roles can still launch untagged. The Config rule catches those.
+- `ec2:CreateTags` can still overwrite the value of an existing `CostCenter` tag (the launcher role itself can only tag at launch).
+- **Auto Scaling is not covered by this policy.** ASGs launch instances through the service-linked role `AWSServiceRoleForAutoScaling`, and customer policies cannot be attached to service-linked roles. For the ASG, enforce the tag through the launch template's `tag_specifications` (and `propagate_at_launch` on ASG tags), and rely on the Config rule to catch misses.
 
 ### Detection: `aws_config_config_rule.ec2_costcenter_tag`
 
 Managed rule `REQUIRED_TAGS` with `tag1Key = CostCenter`, scoped to `AWS::EC2::Instance`. It marks an untagged instance `NON_COMPLIANT` shortly after launch. It does not stop the launch.
 
-When `manage_config_recorder = true` (default) the module also creates what the rule needs to run: a configuration recorder restricted to `AWS::EC2::Instance` (keeps Config charges minimal), a delivery channel with an encrypted, public-access-blocked S3 bucket (TLS-only, `force_destroy` because the history is disposable), and an IAM role using the AWS managed `AWS_ConfigRole` policy.
+When `manage_config_recorder = true` the module also creates what the rule needs to run: a configuration recorder restricted to `AWS::EC2::Instance` (keeps Config charges minimal), a delivery channel with an encrypted, public-access-blocked S3 bucket (TLS-only, `force_destroy` because the history is disposable), and an IAM role with the AWS managed `AWS_ConfigRole` policy plus an inline policy allowing it to write to the bucket (Config delivers as the recorder's own role, so the bucket policy for the service principal alone is not enough).
 
 The tag key `CostCenter` is hardcoded: it is fixed by the brief and nobody should be able to point the rules at a different tag.
 
@@ -41,7 +43,7 @@ The brief allows Config rules or SCPs. An SCP would be the stronger form of prev
 | Name | Description | Default |
 |---|---|---|
 | `name_prefix` | Prefix for rule, recorder, role, policy and bucket names | `cost-detective` |
-| `manage_config_recorder` | Create the recorder, delivery channel, bucket and role | `true` |
+| `manage_config_recorder` | Create the recorder, delivery channel, bucket and role. No default: choose deliberately | required |
 
 ## Outputs
 
@@ -50,14 +52,15 @@ The brief allows Config rules or SCPs. An SCP would be the stronger form of prev
 | `config_rule_name` | Config rule name |
 | `config_rule_arn` | Config rule ARN |
 | `require_costcenter_policy_arn` | ARN of the IAM deny policy, to attach to roles or users |
+| `launcher_role_arn` | ARN of the project-owned launcher role that has the deny policy attached |
 
 ## Recorder caveat for shared accounts
 
-AWS allows **one configuration recorder per region**. If this account already has one, set `manage_config_recorder = false` and the rule is created against the existing recorder. If that recorder does not record `AWS::EC2::Instance`, the rule will not evaluate.
+AWS allows **one configuration recorder per region**, and the recorder here records only `AWS::EC2::Instance`. With `manage_config_recorder = true` this project owns the region's only recorder: other teams' Config rules on other resource types will not evaluate, and `terraform destroy` removes the recorder. There is deliberately no default, so the choice is explicit. If this account already has one, set `manage_config_recorder = false` and the rule is created against the existing recorder. If that recorder does not record `AWS::EC2::Instance`, the rule will not evaluate.
 
 Because the sandbox is shared, `REQUIRED_TAGS` also flags other people's untagged EC2 instances. It only reports; it changes nothing.
 
 ## Verifying (after an approved apply)
 
-- **Prevention:** with the policy attached to a test role, `aws ec2 run-instances` without a `CostCenter` tag specification fails with `UnauthorizedOperation`; with the tag it succeeds.
-- **Detection:** launch a test instance without `CostCenter` from a principal that does not have the policy, then check the rule in the Config console (or `aws configservice get-compliance-details-by-config-rule`). Evaluation can take a few minutes. Screenshots of both results are evidence for the audit.
+- **Prevention:** assume the launcher role (`launcher_role_arn`) and run `aws ec2 run-instances` without a `CostCenter` tag specification: it fails with `UnauthorizedOperation`. With the tag it succeeds.
+- **Detection:** launch a test instance without `CostCenter` from a principal that does not have the policy (not the launcher role), then check the rule in the Config console (or `aws configservice get-compliance-details-by-config-rule`). Evaluation can take a few minutes. Screenshots of both results are evidence for the audit.
