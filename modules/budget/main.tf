@@ -56,6 +56,16 @@ resource "aws_budgets_budget" "monthly" {
     subscriber_sns_topic_arns = [aws_sns_topic.budget_alerts.arn]
   }
 
+  # Early warning: real spend has reached 80% of the limit, while there is
+  # still money left to act on.
+  notification {
+    comparison_operator       = "GREATER_THAN"
+    threshold                 = 80
+    threshold_type            = "PERCENTAGE"
+    notification_type         = "ACTUAL"
+    subscriber_sns_topic_arns = [aws_sns_topic.budget_alerts.arn]
+  }
+
   # Actual: fires once real spend crosses the limit.
   notification {
     comparison_operator       = "GREATER_THAN"

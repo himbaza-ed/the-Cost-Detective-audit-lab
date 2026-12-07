@@ -11,11 +11,13 @@ Brief: <https://github.com/AmaliTech-Training-Academy/DevOps-Labs/blob/main/Cost
 
 - Root skeleton: `providers.tf`, `variables.tf`, `versions.tf`, `main.tf`, `terraform.tfvars.example`
 - `modules/budget/` — monthly AWS Budget (default $50), SNS topic + email subscription,
-  notifies on both FORECASTED and ACTUAL spend. Outputs: `budget_name`, `sns_topic_arn`.
-- `modules/tagging-policy/` — AWS Config `REQUIRED_TAGS` rule requiring `CostCenter` on EC2
-  instances, plus an optional recorder/bucket/role (`manage_config_recorder`). Config was
-  chosen over SCPs because SCPs need Organizations management-account access. It is
-  **detective only**: it flags untagged instances but does not block the launch (see its README).
+  notifies on FORECASTED >100% and ACTUAL at 80% and 100%. Outputs: `budget_name`, `sns_topic_arn`.
+- `modules/tagging-policy/` — Config detects, IAM prevents. An AWS Config `REQUIRED_TAGS` rule
+  flags EC2 instances without `CostCenter` (plus an optional recorder/bucket/role,
+  `manage_config_recorder`); an `aws_iam_policy` denies `ec2:RunInstances` without the tag and
+  `ec2:DeleteTags` for it (output `require_costcenter_policy_arn`). **The policy is not attached
+  to anything**; it only binds principals it is attached to. Config + IAM were chosen over SCPs
+  because SCPs need Organizations management-account access (see its README).
 - Root `main.tf` wires both modules.
 
 **Not built yet — what the brief still asks for:**
@@ -80,6 +82,8 @@ description instead of the brief, and missed requirements the brief states expli
 - `*.tfvars` is gitignored; `terraform.tfvars.example` is committed and documents the inputs.
 - Prefer hardcoding a security-critical setting over exposing it as a variable someone can
   set wrong (for example `storage_encrypted`, `publicly_accessible`, ECR tag immutability).
+- Commit `.terraform.lock.hcl` at the repo root (HashiCorp's guidance for root modules: it pins
+  provider hashes). Do not add one inside child modules under `modules/`.
 - `.gitattributes` enforces LF endings. Do not commit line-ending-only changes.
 
 ## Working in parallel

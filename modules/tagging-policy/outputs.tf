@@ -7,3 +7,8 @@ output "config_rule_arn" {
   description = "ARN of the Config rule."
   value       = aws_config_config_rule.ec2_costcenter_tag.arn
 }
+
+output "require_costcenter_policy_arn" {
+  description = "ARN of the IAM policy that denies launching EC2 without a CostCenter tag. Attach it to the roles or users that launch instances."
+  value       = aws_iam_policy.require_costcenter.arn
+}

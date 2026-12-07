@@ -197,3 +197,42 @@ resource "aws_config_configuration_recorder_status" "this" {
 
   depends_on = [aws_config_delivery_channel.this]
 }
+
+# ---------------------------------------------------------------------------
+# Prevention. An IAM policy to attach to the roles/users that launch EC2.
+# It is created here but attached nowhere: attach it deliberately, because in a
+# shared account attaching it to the wrong principal blocks someone else's work.
+# ---------------------------------------------------------------------------
+data "aws_iam_policy_document" "require_costcenter" {
+  statement {
+    sid       = "DenyRunInstancesWithoutCostCenter"
+    effect    = "Deny"
+    actions   = ["ec2:RunInstances"]
+    resources = ["arn:aws:ec2:*:*:instance/*"]
+
+    condition {
+      test     = "Null"
+      variable = "aws:RequestTag/${local.required_tag_key}"
+      values   = ["true"]
+    }
+  }
+
+  statement {
+    sid       = "DenyRemovingCostCenterTag"
+    effect    = "Deny"
+    actions   = ["ec2:DeleteTags"]
+    resources = ["*"]
+
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "aws:TagKeys"
+      values   = [local.required_tag_key]
+    }
+  }
+}
+
+resource "aws_iam_policy" "require_costcenter" {
+  name        = "${var.name_prefix}-require-costcenter-tag"
+  description = "Denies ec2:RunInstances without a CostCenter request tag and denies ec2:DeleteTags for the CostCenter key."
+  policy      = data.aws_iam_policy_document.require_costcenter.json
+}

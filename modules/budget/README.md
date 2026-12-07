@@ -13,6 +13,7 @@ A monthly AWS Budget that publishes to an SNS topic with an email subscription.
 | Type | Fires when | Why |
 |---|---|---|
 | `FORECASTED` | forecast > 100% of the limit | The brief's requirement: warn before the money is spent |
+| `ACTUAL` | actual spend > 80% of the limit | Early warning while there is still budget left to act on |
 | `ACTUAL` | actual spend > 100% of the limit | Backstop if the forecast was wrong or unavailable |
 
 AWS needs some usage history to forecast, so the forecast alert may not fire on a new account. The actual alert covers that gap.

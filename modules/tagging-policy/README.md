@@ -1,26 +1,46 @@
 # tagging-policy
 
-Enforces the brief's tagging policy: every EC2 instance must carry a `CostCenter` tag. Implemented as an AWS Config rule.
+Enforces the brief's tagging policy: EC2 instances must carry a `CostCenter` tag. It does this with two layers that work together:
 
-## Why Config rules and not SCPs
+- **IAM prevents.** A deny policy stops `ec2:RunInstances` when no `CostCenter` tag is supplied, and stops the tag being removed.
+- **Config detects.** A Config rule flags any instance that is untagged anyway.
 
-The brief allows either. This module uses a Config rule because **Service Control Policies require access to the AWS Organizations management account**, which a user of a shared training sandbox does not normally have. A Config rule is created and managed entirely inside the sandbox account.
+Neither is the whole answer alone. IAM only binds the principals it is attached to; Config sees every instance in the account but only after launch. Together they cover both.
 
 ## What it creates
 
-- `aws_config_config_rule`: managed rule `REQUIRED_TAGS` with `tag1Key = CostCenter`, scoped to `AWS::EC2::Instance`.
-- When `manage_config_recorder = true` (default), the plumbing the rule needs to run:
-  - Configuration recorder, restricted to `AWS::EC2::Instance` only, so Config's per-item charges stay minimal.
-  - Delivery channel and an encrypted, public-access-blocked S3 bucket (TLS-only policy, `force_destroy` because the history is disposable).
-  - IAM role using the AWS managed `AWS_ConfigRole` policy.
+### Prevention: `aws_iam_policy.require_costcenter`
 
-The tag key `CostCenter` is hardcoded on purpose: it is fixed by the brief and nobody should be able to point the rule at a different tag.
+| Statement | Effect |
+|---|---|
+| `DenyRunInstancesWithoutCostCenter` | Denies `ec2:RunInstances` on `instance/*` when `aws:RequestTag/CostCenter` is absent (`Null` condition) |
+| `DenyRemovingCostCenterTag` | Denies `ec2:DeleteTags` when the tag keys include `CostCenter` |
+
+The policy is **created but not attached to anything**. Attach it deliberately using the `require_costcenter_policy_arn` output, for example with `aws_iam_role_policy_attachment` or `aws_iam_user_policy_attachment`. The account is shared, so attaching it to someone else's role would block their launches.
+
+Limits to know about:
+- A `Null` check only tests that the tag key is present, not that its value is non-empty.
+- An explicit deny only affects principals the policy is attached to; admins who don't have it attached can still launch untagged.
+- `ec2:CreateTags` can still overwrite the value of an existing `CostCenter` tag.
+- The deny applies to the instance resource; launches via other APIs (Auto Scaling, Spot Fleet) are evaluated against the launching role, so the role that Auto Scaling uses needs the policy too.
+
+### Detection: `aws_config_config_rule.ec2_costcenter_tag`
+
+Managed rule `REQUIRED_TAGS` with `tag1Key = CostCenter`, scoped to `AWS::EC2::Instance`. It marks an untagged instance `NON_COMPLIANT` shortly after launch. It does not stop the launch.
+
+When `manage_config_recorder = true` (default) the module also creates what the rule needs to run: a configuration recorder restricted to `AWS::EC2::Instance` (keeps Config charges minimal), a delivery channel with an encrypted, public-access-blocked S3 bucket (TLS-only, `force_destroy` because the history is disposable), and an IAM role using the AWS managed `AWS_ConfigRole` policy.
+
+The tag key `CostCenter` is hardcoded: it is fixed by the brief and nobody should be able to point the rules at a different tag.
+
+## Org-level alternative: SCPs
+
+The brief allows Config rules or SCPs. An SCP would be the stronger form of prevention, since it denies the API call for every principal in the member accounts, not just those with a policy attached. This module uses Config plus IAM because **SCPs require access to the AWS Organizations management account**, which a user of a shared training sandbox does not normally have. If that access becomes available, the same two statements can be reused as an SCP.
 
 ## Inputs
 
 | Name | Description | Default |
 |---|---|---|
-| `name_prefix` | Prefix for rule, recorder, role and bucket names | `cost-detective` |
+| `name_prefix` | Prefix for rule, recorder, role, policy and bucket names | `cost-detective` |
 | `manage_config_recorder` | Create the recorder, delivery channel, bucket and role | `true` |
 
 ## Outputs
@@ -29,21 +49,15 @@ The tag key `CostCenter` is hardcoded on purpose: it is fixed by the brief and n
 |---|---|
 | `config_rule_name` | Config rule name |
 | `config_rule_arn` | Config rule ARN |
-
-## Limitation: this detects, it does not block
-
-A Config rule is **detective**. It marks an untagged instance `NON_COMPLIANT` shortly after launch; it does not stop the launch. The brief says the policy "prevents launching" untagged instances, and only an SCP (or an IAM policy with a `aws:RequestTag/CostCenter` condition on `ec2:RunInstances`) can truly deny the API call. This module does not close that gap. Options if blocking is wanted:
-
-- Attach an IAM policy to the sandbox users' roles denying `ec2:RunInstances` unless `aws:RequestTag/CostCenter` is present (needs IAM access, not Organizations).
-- Add a Config remediation action (for example an SSM Automation that stops non-compliant instances).
-- Use an SCP if management-account access becomes available.
+| `require_costcenter_policy_arn` | ARN of the IAM deny policy, to attach to roles or users |
 
 ## Recorder caveat for shared accounts
 
-AWS allows **one configuration recorder per region**. If this account already has one, set `manage_config_recorder = false` and the rule will be created against the existing recorder. If the existing recorder does not record `AWS::EC2::Instance`, the rule will not evaluate.
+AWS allows **one configuration recorder per region**. If this account already has one, set `manage_config_recorder = false` and the rule is created against the existing recorder. If that recorder does not record `AWS::EC2::Instance`, the rule will not evaluate.
 
 Because the sandbox is shared, `REQUIRED_TAGS` also flags other people's untagged EC2 instances. It only reports; it changes nothing.
 
 ## Verifying (after an approved apply)
 
-Launch a test instance without `CostCenter`, then check the rule's compliance in the Config console (or `aws configservice get-compliance-details-by-config-rule`). Evaluation can take a few minutes. Screenshots of the `NON_COMPLIANT` result are evidence for the audit.
+- **Prevention:** with the policy attached to a test role, `aws ec2 run-instances` without a `CostCenter` tag specification fails with `UnauthorizedOperation`; with the tag it succeeds.
+- **Detection:** launch a test instance without `CostCenter` from a principal that does not have the policy, then check the rule in the Config console (or `aws configservice get-compliance-details-by-config-rule`). Evaluation can take a few minutes. Screenshots of both results are evidence for the audit.
