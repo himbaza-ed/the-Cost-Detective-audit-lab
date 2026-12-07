@@ -23,4 +23,14 @@ variable "launcher_allowed_instance_types" {
   description = "EC2 instance types the launcher role may start. Keeps the lab from launching expensive types by accident. The default covers small types plus one large type for the idle-instance demo."
   type        = list(string)
   default     = ["t3.micro", "t3.small", "t3.medium", "m5.large"]
+
+  validation {
+    condition     = length(var.launcher_allowed_instance_types) > 0
+    error_message = "launcher_allowed_instance_types must contain at least one instance type."
+  }
+
+  validation {
+    condition     = alltrue([for t in var.launcher_allowed_instance_types : !can(regex("^(p|g|inf|trn)[0-9]|[.]metal$", t))])
+    error_message = "GPU and accelerator families (p*, g*, inf*, trn*) and *.metal instance types are not allowed for the launcher role."
+  }
 }

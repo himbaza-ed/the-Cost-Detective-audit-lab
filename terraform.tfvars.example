@@ -23,7 +23,8 @@ budget_limit_usd = 50
 manage_config_recorder = true
 
 # IAM role or user ARNs allowed to assume the EC2 launcher role (the principal you use for the
-# walkthrough). Required, no default. Account root ARNs are rejected.
+# walkthrough). Required, no default. Must belong to the account you deploy to (checked at plan);
+# account root ARNs are rejected. The ID below is a placeholder and will fail that check.
 launcher_trusted_principal_arns = ["arn:aws:iam::123456789012:user/CHANGE-ME"]
 
 # Instance types the launcher role may start (this is the default).

@@ -291,6 +291,8 @@ resource "aws_iam_role_policy" "config_delivery" {
 # ---------------------------------------------------------------------------
 data "aws_default_tags" "current" {}
 
+data "aws_region" "current" {}
+
 data "aws_iam_policy_document" "launcher_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -318,6 +320,13 @@ data "aws_iam_policy_document" "launcher" {
       variable = "ec2:InstanceType"
       values   = var.launcher_allowed_instance_types
     }
+
+    # Stay in the region the Config rule watches, so nothing launches unreported.
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [data.aws_region.current.name]
+    }
   }
 
   # Supporting resources RunInstances touches (AMI, network, volumes, keys).
@@ -332,6 +341,12 @@ data "aws_iam_policy_document" "launcher" {
       "arn:aws:ec2:*:*:volume/*",
       "arn:aws:ec2:*:*:key-pair/*",
     ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [data.aws_region.current.name]
+    }
   }
 
   statement {
@@ -369,6 +384,13 @@ resource "aws_iam_role" "launcher" {
   name               = "${var.name_prefix}-ec2-launcher"
   description        = "Project-owned role for launching lab EC2 instances. Has the CostCenter deny policy attached."
   assume_role_policy = data.aws_iam_policy_document.launcher_assume.json
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for a in var.launcher_trusted_principal_arns : split(":", a)[4] == data.aws_caller_identity.current.account_id])
+      error_message = "launcher_trusted_principal_arns must all belong to this account (${data.aws_caller_identity.current.account_id}); cross-account trust is not allowed."
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "launcher" {
