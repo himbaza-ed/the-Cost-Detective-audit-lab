@@ -7,18 +7,23 @@ Brief: <https://github.com/AmaliTech-Training-Academy/DevOps-Labs/blob/main/Cost
 
 ## State of this repo
 
-**Built:** the root Terraform skeleton only — `providers.tf`, `variables.tf`, `versions.tf`,
-`terraform.tfvars.example`, and an empty `modules/` directory. No resources exist.
+**Built (written, `fmt`/`validate` only — never planned or applied):**
 
-**Not built yet — everything the brief asks for:**
+- Root skeleton: `providers.tf`, `variables.tf`, `versions.tf`, `main.tf`, `terraform.tfvars.example`
+- `modules/budget/` — monthly AWS Budget (default $50), SNS topic + email subscription,
+  notifies on both FORECASTED and ACTUAL spend. Outputs: `budget_name`, `sns_topic_arn`.
+- `modules/tagging-policy/` — AWS Config `REQUIRED_TAGS` rule requiring `CostCenter` on EC2
+  instances, plus an optional recorder/bucket/role (`manage_config_recorder`). Config was
+  chosen over SCPs because SCPs need Organizations management-account access. It is
+  **detective only**: it flags untagged instances but does not block the launch (see its README).
+- Root `main.tf` wires both modules.
+
+**Not built yet — what the brief still asks for:**
 
 - Deliberately wasteful resources in a sandbox (unattached EBS volumes, unassociated
   Elastic IPs, an idle large EC2 instance)
 - Cost Explorer / Trusted Advisor findings, captured as evidence
 - A **garbage-collection script** (Python/Boto3 or Bash) for unattached EBS volumes
-- An **AWS Budget** alerting via SNS/email above $50
-- A **tagging policy** (AWS Config or Service Control Policies) refusing EC2 without a
-  `CostCenter` tag
 - An **Auto Scaling Group with a Mixed Instances Policy** combining On-Demand with Spot
 - An end-to-end, implementable cost optimization guide
 

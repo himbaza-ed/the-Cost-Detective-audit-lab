@@ -10,3 +10,14 @@ aws_region = "us-east-1"
 
 # Cost center, applied to every resource as the CostCenter tag.
 cost_center = "CHANGE-ME"
+
+# Email address that receives AWS Budget alerts via SNS.
+# AWS sends a confirmation email after apply; alerts are not delivered until it is accepted.
+budget_alert_email = "CHANGE-ME@example.com"
+
+# Monthly budget limit in USD (the brief uses 50).
+budget_limit_usd = 50
+
+# Create the AWS Config recorder that the CostCenter tagging rule needs.
+# AWS allows one recorder per region: set to false if the account already has one.
+manage_config_recorder = true
