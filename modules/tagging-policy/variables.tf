@@ -30,7 +30,7 @@ variable "launcher_allowed_instance_types" {
   }
 
   validation {
-    condition     = alltrue([for t in var.launcher_allowed_instance_types : !can(regex("^(p|g|inf|trn)[0-9]|[.]metal$", t))])
-    error_message = "GPU and accelerator families (p*, g*, inf*, trn*) and *.metal instance types are not allowed for the launcher role."
+    condition     = alltrue([for t in var.launcher_allowed_instance_types : can(regex("^(t3|t3a|t4g|m5|m6i|m7i)[.](nano|micro|small|medium|large|xlarge)$", t))])
+    error_message = "Only the families t3, t3a, t4g, m5, m6i and m7i in sizes nano to xlarge are allowed for the launcher role. Larger or specialised types need a code change."
   }
 }
