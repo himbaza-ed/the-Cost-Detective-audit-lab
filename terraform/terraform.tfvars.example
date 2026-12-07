@@ -1,0 +1,39 @@
+# Example variable values. Copy this file to terraform.tfvars and fill in real values:
+#   cp terraform.tfvars.example terraform.tfvars
+# terraform.tfvars is gitignored and must not be committed.
+
+# Project name, applied to every resource as the Project tag (defaults to "cost-detective-audit-lab").
+project_name = "cost-detective-audit-lab"
+
+# AWS region to deploy into.
+aws_region = "us-east-1"
+
+# Cost center, applied to every resource as the CostCenter tag.
+cost_center = "CHANGE-ME"
+
+# Email address that receives AWS Budget alerts via SNS.
+# AWS sends a confirmation email after apply; alerts are not delivered until it is accepted.
+budget_alert_email = "CHANGE-ME@example.com"
+
+# Monthly budget limit in USD (the brief uses 50).
+budget_limit_usd = 50
+
+# Required, no default. Create the AWS Config recorder that the CostCenter tagging rule needs.
+# AWS allows one recorder per region: set to false if the account already has one.
+manage_config_recorder = true
+
+# IAM role or user ARNs allowed to assume the EC2 launcher role (the principal you use for the
+# walkthrough). Required, no default. Must belong to the account you deploy to (checked at plan);
+# account root ARNs are rejected. The ID below is a placeholder and will fail that check.
+launcher_trusted_principal_arns = ["arn:aws:iam::123456789012:user/CHANGE-ME"]
+
+# Instance types the launcher role may start (this is the default).
+launcher_allowed_instance_types = ["t3.micro", "t3.small", "t3.medium", "m5.large"]
+
+# Count only spend tagged Project = project_name in the budget (default false = account-wide).
+# Activate the Project tag as a cost allocation tag in the Billing console first (up to 24 hours).
+budget_filter_by_project = false
+
+# Create the deliberately wasteful resources for the audit (default false). They cost real money
+# while they exist: turn on for the walkthrough, then destroy.
+deploy_zombie_assets = false

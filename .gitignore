@@ -20,3 +20,7 @@ terraform.rc
 # Orca tooling
 .worktreeinclude
 orca.yaml
+
+# Python
+__pycache__/
+*.pyc
